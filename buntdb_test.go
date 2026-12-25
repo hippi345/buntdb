@@ -233,6 +233,46 @@ func TestCaseInsensitiveIndex(t *testing.T) {
 
 }
 
+func TestCaseInsensitiveSpatialIndex(t *testing.T) {
+	db := testOpen(t)
+	defer testClose(db)
+	if err := db.Update(func(tx *Tx) error {
+		opts := &IndexOptions{
+			CaseInsensitiveKeyMatching: true,
+		}
+		return tx.CreateSpatialIndexOptions("fleet", "FLEET:*", opts, IndexRect)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Update(func(tx *Tx) error {
+		if _, _, err := tx.Set("Fleet:1", "[10 10],[20 20]", nil); err != nil {
+			return err
+		}
+		if _, _, err := tx.Set("fleet:2", "[15 15],[25 25]", nil); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.View(func(tx *Tx) error {
+		var keys []string
+		err := tx.Intersects("fleet", "[0 0],[30 30]", func(key, val string) bool {
+			keys = append(keys, key)
+			return true
+		})
+		if err != nil {
+			return err
+		}
+		if len(keys) != 2 {
+			return fmt.Errorf("expected 2 keys, got %d (%v)", len(keys), keys)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestIndexTransaction(t *testing.T) {
 	db := testOpen(t)
 	defer testClose(db)
